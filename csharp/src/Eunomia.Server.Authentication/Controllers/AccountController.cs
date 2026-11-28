@@ -17,24 +17,25 @@ using Serilog;
 namespace Eunomia.Server.Authentication.Controllers;
 
 /// <summary>
-/// Browser-facing cookie login: kicks off the provider redirect, then on return resolves the code
-/// through <see cref="IOAuthLoginService"/> and signs the user into a cookie carrying their role claim.
-/// The exchange runs in-process; this deliberately does not call the server's own <c>/token</c> endpoint
-/// over HTTP, because that URL would have to be built from the request's (client-controlled) Host header.
+/// Browser-facing cookie login: kicks off the provider redirect, then on return at <c>/oauth-callback</c>
+/// checks that the state is live and bound to this browser (<see cref="OAuthStateBinder"/>), resolves the
+/// code through <see cref="IOAuthLoginService"/> and signs the user into a cookie carrying their role
+/// claim. The code is only ever exchanged here, together with its bound state, so a state+code pair
+/// lifted from someone else's round trip cannot sign this browser in.
 /// </summary>
 public class AccountController : Controller
 {
     private readonly EunomiaAuthSettings _settings;
-    private readonly RedirectUriProvider _redirectUriProvider;
+    private readonly OAuthStateBinder _stateBinder;
     private readonly IOAuthLoginService _oauthLoginService;
 
     public AccountController(
         EunomiaAuthSettings settings,
-        RedirectUriProvider redirectUriProvider,
+        OAuthStateBinder stateBinder,
         IOAuthLoginService oauthLoginService)
     {
         _settings = settings;
-        _redirectUriProvider = redirectUriProvider;
+        _stateBinder = stateBinder;
         _oauthLoginService = oauthLoginService;
     }
 
@@ -64,18 +65,14 @@ public class AccountController : Controller
             return Redirect("/oauth-select");
         }
 
-        string state = Guid.NewGuid().ToString();
-        _redirectUriProvider.AddRedirectUri(state, new RedirectSettings
-        {
-            Uri = $"{BaseUrl}/account/callback",
-            Provider = provider,
-        });
+        string redirectUri = $"{BaseUrl}/oauth-callback";
+        string state = OAuthStateBinder.NewState();
 
         Dictionary<string, string> parameters = new()
         {
             ["client_id"] = config.Value.ClientId,
             ["state"] = state,
-            ["redirect_uri"] = $"{BaseUrl}/oauth-callback",
+            ["redirect_uri"] = redirectUri,
         };
 
         ApplyProviderScopes(provider, parameters);
@@ -90,21 +87,42 @@ public class AccountController : Controller
             return Redirect("/oauth-select?error=provider_misconfigured");
         }
 
+        // Bind only once the redirect is known to go ahead, so a refused start leaves no cookie behind.
+        _stateBinder.Begin(HttpContext, state, new RedirectSettings
+        {
+            Uri = redirectUri,
+            Provider = provider,
+        });
+
         return Redirect(authorizeUrl);
     }
 
-    [HttpGet("/account/callback")]
+    [HttpGet("/oauth-callback")]
     [AllowAnonymous]
-    public async Task<IActionResult> Callback([FromQuery] string? code)
+    public async Task<IActionResult> OAuthCallback([FromQuery] string? state, [FromQuery] string? code)
     {
+        if (!_stateBinder.TryComplete(HttpContext, state, out RedirectSettings redirect))
+        {
+            Log.Warning("[Authentication] Refused OAuth callback: state missing, expired, reused or not bound to this browser");
+            return Redirect("/account/login?error=state");
+        }
+
+        // A link state (minted by a signed-in user's StartLink) belongs to the link callback only; letting it
+        // complete here would sign the browser in off a round trip that was never a login.
+        if (redirect.OwnerUserId is not null)
+        {
+            Log.Warning("[Authentication] Refused OAuth callback: state was issued for an account link, not a login");
+            return Redirect("/account/login?error=state");
+        }
+
         if (string.IsNullOrEmpty(code))
         {
-            return BadRequest("Missing authorization code");
+            return Redirect("/account/login?error=auth_failed");
         }
 
         try
         {
-            OAuthLoginResult login = await _oauthLoginService.ResolveCodeAsync(code, $"{BaseUrl}/oauth-callback");
+            OAuthLoginResult login = await _oauthLoginService.ResolveCodeAsync(redirect.Provider, code, redirect.Uri);
             if (login.Status != OAuthLoginStatus.Success || login.User is not { } user)
             {
                 Log.Error("[Authentication] Code exchange failed with status {Status}", login.Status);

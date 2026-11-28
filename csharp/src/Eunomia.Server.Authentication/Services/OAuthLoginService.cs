@@ -4,48 +4,38 @@
 using Eunomia.Server.Authentication.Configuration;
 using Eunomia.Server.Authentication.Handlers;
 using Eunomia.Server.Authentication.Helpers;
-using Eunomia.Server.Authentication.Providers;
 using Eunomia.Server.Authentication.Resources;
 using Eunomia.Server.Data.Entities;
 
 namespace Eunomia.Server.Authentication.Services;
 
 /// <summary>
-/// Default <see cref="IOAuthLoginService"/>: looks up which provider issued the code, runs that
-/// provider's exchange through <see cref="ISecurityTokenHandler"/>, and resolves the profile to a
+/// Default <see cref="IOAuthLoginService"/>: runs the exchange of the provider the bound OAuth state
+/// names through <see cref="ISecurityTokenHandler"/>, and resolves the profile to a
 /// <see cref="User"/> row (refreshing the Modrinth link on Modrinth sign-in).
 /// </summary>
 public class OAuthLoginService : IOAuthLoginService
 {
     private readonly EunomiaAuthSettings _settings;
     private readonly ISecurityTokenHandler _tokenHandler;
-    private readonly CodeBasedAuthProvider _codeBasedAuthProvider;
     private readonly ICurrentUserService _currentUserService;
     private readonly IAccountLinkService _accountLinkService;
 
     public OAuthLoginService(
         EunomiaAuthSettings settings,
         ISecurityTokenHandler tokenHandler,
-        CodeBasedAuthProvider codeBasedAuthProvider,
         ICurrentUserService currentUserService,
         IAccountLinkService accountLinkService)
     {
         _settings = settings;
         _tokenHandler = tokenHandler;
-        _codeBasedAuthProvider = codeBasedAuthProvider;
         _currentUserService = currentUserService;
         _accountLinkService = accountLinkService;
     }
 
-    public async Task<OAuthLoginResult> ResolveCodeAsync(string code, string redirectUri)
+    public async Task<OAuthLoginResult> ResolveCodeAsync(string provider, string code, string redirectUri)
     {
-        if (string.IsNullOrEmpty(code))
-        {
-            return OAuthLoginResult.Failed(OAuthLoginStatus.UnknownCode);
-        }
-
-        if (!_codeBasedAuthProvider.GetIdentityProviderByCode(code, out string? provider)
-            || string.IsNullOrEmpty(provider))
+        if (string.IsNullOrEmpty(code) || string.IsNullOrEmpty(provider))
         {
             return OAuthLoginResult.Failed(OAuthLoginStatus.UnknownCode);
         }

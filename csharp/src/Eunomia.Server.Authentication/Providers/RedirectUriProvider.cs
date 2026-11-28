@@ -14,9 +14,15 @@ namespace Eunomia.Server.Authentication.Providers;
 /// </summary>
 public class RedirectUriProvider
 {
-    private static readonly TimeSpan s_lifetime = TimeSpan.FromMinutes(10);
+    /// <summary>How long a started OAuth round trip may take before its state is refused.</summary>
+    public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
 
-    private readonly ExpiringMap<RedirectSettings> _stateRedirectUris = new(s_lifetime, TimeSpan.FromMinutes(1));
+    private readonly ExpiringMap<RedirectSettings> _stateRedirectUris;
+
+    public RedirectUriProvider(TimeProvider timeProvider)
+    {
+        _stateRedirectUris = new ExpiringMap<RedirectSettings>(Lifetime, TimeSpan.FromMinutes(1), timeProvider);
+    }
 
     public void AddRedirectUri(string state, RedirectSettings redirectSettings)
     {

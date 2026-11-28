@@ -39,7 +39,12 @@
                         }
                         else
                         {
-                            <a class="eu-btn" href="/account/link/@provider">Link @Capitalize(provider)</a>
+                            @* A native form POST (no @onsubmit, so Blazor leaves it to the browser) with an
+                               antiforgery token: starting a link must not be triggerable cross-site. *@
+                            <form method="post" action="/account/link/@provider">
+                                <AntiforgeryToken />
+                                <button type="submit" class="eu-btn">Link @Capitalize(provider)</button>
+                            </form>
                         }
                     </div>
                 }

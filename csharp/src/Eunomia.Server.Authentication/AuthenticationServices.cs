@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 
@@ -51,8 +52,9 @@ public static class AuthenticationServices
             dataProtection.PersistKeysToFileSystem(new DirectoryInfo("/app/keys"));
         }
 
+        services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<RedirectUriProvider>();
-        services.AddSingleton<CodeBasedAuthProvider>();
+        services.AddSingleton<OAuthStateBinder>();
         services.AddSingleton<IRefreshTokenHandler, RefreshTokenHandler>();
         services.AddSingleton<ISecurityTokenHandler, JwtTokenHandler>();
 

@@ -19,6 +19,7 @@ namespace Eunomia.Server.Tests.Versioning;
 /// constraint is unknown and endpoint construction throws at request time, even though the build and
 /// every controller unit test still pass.
 /// </summary>
+[Collection(WebHostCollection.Name)]
 public class ApiVersionRoutingTests : IClassFixture<EunomiaWebAppFactory>
 {
     private readonly EunomiaWebAppFactory _factory;

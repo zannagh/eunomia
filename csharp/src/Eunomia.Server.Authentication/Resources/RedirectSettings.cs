@@ -6,6 +6,7 @@ namespace Eunomia.Server.Authentication.Resources;
 /// <summary>The provider and return URI stashed against an OAuth <c>state</c> value.</summary>
 public struct RedirectSettings
 {
+    /// <summary>The <c>redirect_uri</c> sent to the provider; the code exchange must repeat it verbatim.</summary>
     public required string Uri { get; set; }
 
     public required string Provider { get; set; }
@@ -17,4 +18,11 @@ public struct RedirectSettings
     /// the victim's account. Null for the anonymous login flow, which has no user yet.
     /// </summary>
     public Guid? OwnerUserId { get; set; }
+
+    /// <summary>
+    /// SHA-256 of the nonce set as a cookie in the browser that started the round trip. The callback
+    /// only accepts the state from a browser presenting that nonce (see
+    /// <see cref="Providers.OAuthStateBinder"/>). Null means unbound and is always refused.
+    /// </summary>
+    public byte[]? NonceHash { get; set; }
 }
