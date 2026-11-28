@@ -20,7 +20,7 @@ namespace Eunomia.Server.Tests.TestSupport;
 /// database to a warning there, which lets routing be exercised without a live Postgres.
 /// </para>
 /// </summary>
-public sealed class EunomiaWebAppFactory : WebApplicationFactory<EunomiaApp>
+public class EunomiaWebAppFactory : WebApplicationFactory<EunomiaApp>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

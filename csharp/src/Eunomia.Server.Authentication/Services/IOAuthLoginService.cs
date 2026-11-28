@@ -6,16 +6,16 @@ using Eunomia.Server.Authentication.Resources;
 namespace Eunomia.Server.Authentication.Services;
 
 /// <summary>
-/// Resolves an OAuth callback <c>code</c> to a persisted user. Shared by the JWT surface
-/// (<c>/token</c>) and the browser cookie login (<c>/account/callback</c>) so both agree on how a code
-/// becomes an identity, and so the cookie flow does not have to call back into the server over HTTP.
+/// Resolves an OAuth callback <c>code</c> to a persisted user for the browser cookie login
+/// (<c>/oauth-callback</c>), in-process rather than by calling back into the server over HTTP.
 /// </summary>
 public interface IOAuthLoginService
 {
     /// <summary>
-    /// Consumes <paramref name="code"/>, exchanges it with the provider that issued it, and ensures the
-    /// resulting user exists. <paramref name="redirectUri"/> must be the same value that was sent to the
-    /// provider on the authorize hop.
+    /// Exchanges <paramref name="code"/> with <paramref name="provider"/> and ensures the resulting user
+    /// exists. Callers must only pass a code that arrived together with a state bound to this browser
+    /// (see <see cref="Providers.OAuthStateBinder"/>); the provider is taken from that state.
+    /// <paramref name="redirectUri"/> must be the same value that was sent on the authorize hop.
     /// </summary>
-    Task<OAuthLoginResult> ResolveCodeAsync(string code, string redirectUri);
+    Task<OAuthLoginResult> ResolveCodeAsync(string provider, string code, string redirectUri);
 }

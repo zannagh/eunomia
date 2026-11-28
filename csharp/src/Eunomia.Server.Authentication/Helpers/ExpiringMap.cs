@@ -17,22 +17,24 @@ public sealed class ExpiringMap<TValue>
 {
     private readonly ConcurrentDictionary<string, Entry> _entries = new();
     private readonly TimeSpan _lifetime;
+    private readonly TimeProvider _timeProvider;
 
-    public ExpiringMap(TimeSpan lifetime, TimeSpan sweepInterval)
+    public ExpiringMap(TimeSpan lifetime, TimeSpan sweepInterval, TimeProvider timeProvider)
     {
         _lifetime = lifetime;
+        _timeProvider = timeProvider;
         RecurringTask.Create(Sweep, sweepInterval, CancellationToken.None);
     }
 
     public void Add(string key, TValue value)
     {
-        _entries.TryAdd(key, new Entry(value, DateTime.UtcNow.Add(_lifetime)));
+        _entries.TryAdd(key, new Entry(value, UtcNow.Add(_lifetime)));
     }
 
     /// <summary>Removes and returns the entry, unless it is missing or already past its lifetime.</summary>
     public bool TryConsume(string key, [MaybeNullWhen(false)] out TValue value)
     {
-        if (_entries.TryRemove(key, out Entry entry) && entry.ExpiresAt > DateTime.UtcNow)
+        if (_entries.TryRemove(key, out Entry entry) && entry.ExpiresAt > UtcNow)
         {
             value = entry.Value;
             return true;
@@ -42,9 +44,11 @@ public sealed class ExpiringMap<TValue>
         return false;
     }
 
+    private DateTime UtcNow => _timeProvider.GetUtcNow().UtcDateTime;
+
     private void Sweep()
     {
-        DateTime now = DateTime.UtcNow;
+        DateTime now = UtcNow;
         foreach (KeyValuePair<string, Entry> pair in _entries.Where(pair => pair.Value.ExpiresAt <= now))
         {
             _entries.TryRemove(pair.Key, out _);

@@ -6,72 +6,86 @@ using Eunomia.Server.Authentication.Providers;
 using Eunomia.Server.Authentication.Resources;
 using Eunomia.Server.Authentication.Services;
 using Eunomia.Server.Data.Entities;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Eunomia.Server.Authentication.Controllers;
 
 /// <summary>
-/// Signed-in account linking for Modrinth/Discord. The Profile page starts a link at
-/// <c>/account/link/{provider}</c>; the provider returns to <c>/account/link/{provider}/callback</c>,
-/// which stores the link against the current user. Linking requires an authenticated cookie (any role).
+/// Signed-in account linking for Modrinth/Discord. The Profile page starts a link with an
+/// antiforgery-protected POST to <c>/account/link/{provider}</c>; the provider returns to
+/// <c>/account/link/{provider}/callback</c>, which stores the link against the current user once the state
+/// is shown to be bound to this browser and to this user. Linking requires an authenticated cookie (any role).
 /// </summary>
 [Authorize]
 public class AccountLinkController : Controller
 {
     private readonly IAccountLinkService _accountLinkService;
-    private readonly RedirectUriProvider _redirectUriProvider;
+    private readonly OAuthStateBinder _stateBinder;
     private readonly ICurrentUserService _currentUserService;
+    private readonly IAntiforgery _antiforgery;
 
     public AccountLinkController(
         IAccountLinkService accountLinkService,
-        RedirectUriProvider redirectUriProvider,
-        ICurrentUserService currentUserService)
+        OAuthStateBinder stateBinder,
+        ICurrentUserService currentUserService,
+        IAntiforgery antiforgery)
     {
         _accountLinkService = accountLinkService;
-        _redirectUriProvider = redirectUriProvider;
+        _stateBinder = stateBinder;
         _currentUserService = currentUserService;
+        _antiforgery = antiforgery;
     }
 
     private string BaseUrl => $"{Request.Scheme}://{Request.Host}";
 
-    [HttpGet("/account/link/{provider}")]
+    [HttpPost("/account/link/{provider}")]
     public async Task<IActionResult> StartLink(string provider)
     {
+        // A POST with a token only our own pages can render, so another site cannot start a link round
+        // trip (and plant a fresh state cookie) in a signed-in browser.
+        if (!await _antiforgery.IsRequestValidAsync(HttpContext))
+        {
+            return BadRequest("Invalid antiforgery token.");
+        }
+
         if (!_accountLinkService.IsLinkable(provider))
         {
             return Redirect("/profile?error=link_unavailable");
         }
 
-        string state = Guid.NewGuid().ToString();
         string redirectUri = $"{BaseUrl}/account/link/{provider}/callback";
+        User owner = await _currentUserService.GetCurrentUserAsync();
+        string state = _stateBinder.Begin(HttpContext, new RedirectSettings
+        {
+            Uri = redirectUri,
+            Provider = provider,
+            OwnerUserId = owner.Id,
+        });
+
         string? authorizeUrl = _accountLinkService.BuildAuthorizeUrl(provider, state, redirectUri);
         if (authorizeUrl is null || !ProviderRedirect.IsAllowed(authorizeUrl))
         {
             return Redirect("/profile?error=link_unavailable");
         }
 
-        User owner = await _currentUserService.GetCurrentUserAsync();
-        _redirectUriProvider.AddRedirectUri(state, new RedirectSettings
-        {
-            Uri = redirectUri,
-            Provider = provider,
-            OwnerUserId = owner.Id,
-        });
         return Redirect(authorizeUrl);
     }
 
     [HttpGet("/account/link/{provider}/callback")]
-    public async Task<IActionResult> LinkCallback(string provider, [FromQuery] string code, [FromQuery] string state)
+    public async Task<IActionResult> LinkCallback(string provider, [FromQuery] string? code, [FromQuery] string? state)
     {
-        if (string.IsNullOrEmpty(code) || string.IsNullOrEmpty(state))
-        {
-            return Redirect("/profile?error=link_failed");
-        }
-
-        if (!_redirectUriProvider.GetRedirectUri(state, out RedirectSettings redirect) || redirect.Provider != provider)
+        // Consume the state and check its browser binding first, so it stays single use even when the
+        // provider came back without a code.
+        if (!_stateBinder.TryComplete(HttpContext, state, out RedirectSettings redirect) || redirect.Provider != provider)
         {
             return Redirect("/profile?error=link_state");
+        }
+
+        if (string.IsNullOrEmpty(code))
+        {
+            return Redirect("/profile?error=link_failed");
         }
 
         User user = await _currentUserService.GetCurrentUserAsync();
@@ -85,8 +99,7 @@ public class AccountLinkController : Controller
             return Redirect("/profile?error=link_state");
         }
 
-        string redirectUri = $"{BaseUrl}/account/link/{provider}/callback";
-        UserExternalLink? link = await _accountLinkService.CompleteLinkAsync(provider, code, redirectUri, user.Id);
+        UserExternalLink? link = await _accountLinkService.CompleteLinkAsync(provider, code, redirect.Uri, user.Id);
 
         return Redirect(link is null
             ? "/profile?error=link_failed"
