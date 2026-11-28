@@ -48,8 +48,10 @@ public class AccountLinkStateBindingTests : IClassFixture<OAuthWebAppFactory>
 
         using HttpResponseMessage response = await alice.GetAsync($"/account/link/{OAuthWebAppFactory.LinkProvider}");
 
-        Assert.NotEqual(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Null(alice.Cookie(OAuthStateBinder.CookieName));
+        Assert.True(
+            response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed,
+            $"GET should not reach StartLink, got {(int)response.StatusCode}.");
+        Assert.Empty(alice.CookieNamesStartingWith(OAuthStateBinder.CookiePrefix));
     }
 
     [Fact]
@@ -60,7 +62,7 @@ public class AccountLinkStateBindingTests : IClassFixture<OAuthWebAppFactory>
         using HttpResponseMessage response = await alice.PostFormAsync($"/account/link/{OAuthWebAppFactory.LinkProvider}", []);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Null(alice.Cookie(OAuthStateBinder.CookieName));
+        Assert.Empty(alice.CookieNamesStartingWith(OAuthStateBinder.CookiePrefix));
     }
 
     [Fact]
@@ -85,7 +87,8 @@ public class AccountLinkStateBindingTests : IClassFixture<OAuthWebAppFactory>
         using TestBrowser attacker = await OAuthFlow.SignedInBrowserAsync(_factory, "owner-mallory");
         using TestBrowser victim = await OAuthFlow.SignedInBrowserAsync(_factory, "owner-victim");
         string state = await OAuthFlow.StartLinkAsync(attacker);
-        victim.SetCookie(OAuthStateBinder.CookieName, attacker.Cookie(OAuthStateBinder.CookieName)!);
+        string cookieName = OAuthStateBinder.CookieNameFor(state);
+        victim.SetCookie(cookieName, attacker.Cookie(cookieName)!);
 
         using HttpResponseMessage response = await OAuthFlow.ReturnFromLinkAsync(victim, state, "owner-link-code");
 
@@ -99,11 +102,12 @@ public class AccountLinkStateBindingTests : IClassFixture<OAuthWebAppFactory>
     {
         using TestBrowser alice = await OAuthFlow.SignedInBrowserAsync(_factory, "reuse-alice");
         string state = await OAuthFlow.StartLinkAsync(alice);
-        string nonce = alice.Cookie(OAuthStateBinder.CookieName)!;
+        string cookieName = OAuthStateBinder.CookieNameFor(state);
+        string nonce = alice.Cookie(cookieName)!;
         using HttpResponseMessage first = await OAuthFlow.ReturnFromLinkAsync(alice, state, "reuse-link-first");
         Assert.Equal($"/profile?linked={OAuthWebAppFactory.LinkProvider}", first.Headers.Location?.OriginalString);
 
-        alice.SetCookie(OAuthStateBinder.CookieName, nonce);
+        alice.SetCookie(cookieName, nonce);
         using HttpResponseMessage second = await OAuthFlow.ReturnFromLinkAsync(alice, state, "reuse-link-second");
 
         Assert.Equal(RefusedLocation, second.Headers.Location?.OriginalString);

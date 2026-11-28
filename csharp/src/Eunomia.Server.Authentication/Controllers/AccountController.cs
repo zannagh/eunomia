@@ -66,11 +66,7 @@ public class AccountController : Controller
         }
 
         string redirectUri = $"{BaseUrl}/oauth-callback";
-        string state = _stateBinder.Begin(HttpContext, new RedirectSettings
-        {
-            Uri = redirectUri,
-            Provider = provider,
-        });
+        string state = OAuthStateBinder.NewState();
 
         Dictionary<string, string> parameters = new()
         {
@@ -91,6 +87,13 @@ public class AccountController : Controller
             return Redirect("/oauth-select?error=provider_misconfigured");
         }
 
+        // Bind only once the redirect is known to go ahead, so a refused start leaves no cookie behind.
+        _stateBinder.Begin(HttpContext, state, new RedirectSettings
+        {
+            Uri = redirectUri,
+            Provider = provider,
+        });
+
         return Redirect(authorizeUrl);
     }
 
@@ -101,6 +104,14 @@ public class AccountController : Controller
         if (!_stateBinder.TryComplete(HttpContext, state, out RedirectSettings redirect))
         {
             Log.Warning("[Authentication] Refused OAuth callback: state missing, expired, reused or not bound to this browser");
+            return Redirect("/account/login?error=state");
+        }
+
+        // A link state (minted by a signed-in user's StartLink) belongs to the link callback only; letting it
+        // complete here would sign the browser in off a round trip that was never a login.
+        if (redirect.OwnerUserId is not null)
+        {
+            Log.Warning("[Authentication] Refused OAuth callback: state was issued for an account link, not a login");
             return Redirect("/account/login?error=state");
         }
 

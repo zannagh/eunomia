@@ -33,6 +33,12 @@ public sealed class TestBrowser : IDisposable
         return _cookies.GetValueOrDefault(name);
     }
 
+    /// <summary>Names of the cookies currently in the jar that start with <paramref name="prefix"/>.</summary>
+    public IReadOnlyList<string> CookieNamesStartingWith(string prefix)
+    {
+        return _cookies.Keys.Where(name => name.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+    }
+
     public void SetCookie(string name, string value)
     {
         _cookies[name] = value;

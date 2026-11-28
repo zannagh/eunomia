@@ -56,19 +56,21 @@ public class AccountLinkController : Controller
         }
 
         string redirectUri = $"{BaseUrl}/account/link/{provider}/callback";
-        User owner = await _currentUserService.GetCurrentUserAsync();
-        string state = _stateBinder.Begin(HttpContext, new RedirectSettings
-        {
-            Uri = redirectUri,
-            Provider = provider,
-            OwnerUserId = owner.Id,
-        });
-
+        string state = OAuthStateBinder.NewState();
         string? authorizeUrl = _accountLinkService.BuildAuthorizeUrl(provider, state, redirectUri);
         if (authorizeUrl is null || !ProviderRedirect.IsAllowed(authorizeUrl))
         {
             return Redirect("/profile?error=link_unavailable");
         }
+
+        // Bind only once the redirect is known to go ahead, so a refused start leaves no cookie behind.
+        User owner = await _currentUserService.GetCurrentUserAsync();
+        _stateBinder.Begin(HttpContext, state, new RedirectSettings
+        {
+            Uri = redirectUri,
+            Provider = provider,
+            OwnerUserId = owner.Id,
+        });
 
         return Redirect(authorizeUrl);
     }

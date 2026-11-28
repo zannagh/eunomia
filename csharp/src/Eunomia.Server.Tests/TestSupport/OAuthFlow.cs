@@ -64,7 +64,8 @@ public static partial class OAuthFlow
         return QueryHelpers.ParseQuery(location.Query)["state"].ToString();
     }
 
-    private static async Task<string> AntiforgeryTokenAsync(TestBrowser browser)
+    /// <summary>The antiforgery request token the Profile page renders for this browser's session.</summary>
+    public static async Task<string> AntiforgeryTokenAsync(TestBrowser browser)
     {
         using HttpResponseMessage profile = await browser.GetAsync("/profile");
         string html = await profile.Content.ReadAsStringAsync();

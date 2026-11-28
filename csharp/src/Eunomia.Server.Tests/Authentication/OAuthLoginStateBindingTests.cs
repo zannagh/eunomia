@@ -33,20 +33,23 @@ public class OAuthLoginStateBindingTests : IClassFixture<OAuthWebAppFactory>
 
         Assert.Equal("/", response.Headers.Location?.OriginalString);
         Assert.Contains("happy", _factory.LoginService.RedeemedCodes);
-        Assert.Null(browser.Cookie(OAuthStateBinder.CookieName));
+        Assert.Empty(browser.CookieNamesStartingWith(OAuthStateBinder.CookiePrefix));
         Assert.True(await OAuthFlow.IsSignedInAsync(browser));
     }
 
     [Fact]
-    public async Task Login_Start_SetsHostPrefixedNonceCookie()
+    public async Task Login_Start_SetsHostPrefixedShortLivedNonceCookieNamedForTheState()
     {
         using TestBrowser browser = new(_factory);
 
         using HttpResponseMessage response = await browser.GetAsync("/account/external?provider=github");
 
+        string cookieName = OAuthStateBinder.CookieNameFor(OAuthFlow.StateFrom(response));
+        Assert.StartsWith("__Host-", cookieName, StringComparison.Ordinal);
         string setCookie = Assert.Single(
             response.Headers.GetValues("Set-Cookie"),
-            value => value.StartsWith(OAuthStateBinder.CookieName + "=", StringComparison.Ordinal));
+            value => value.StartsWith(cookieName + "=", StringComparison.Ordinal));
+        Assert.Contains($"max-age={(int)RedirectUriProvider.Lifetime.TotalSeconds}", setCookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("secure", setCookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("httponly", setCookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("samesite=lax", setCookie, StringComparison.OrdinalIgnoreCase);
@@ -87,11 +90,12 @@ public class OAuthLoginStateBindingTests : IClassFixture<OAuthWebAppFactory>
     {
         using TestBrowser browser = new(_factory);
         string state = await OAuthFlow.StartLoginAsync(browser);
-        string nonce = browser.Cookie(OAuthStateBinder.CookieName)!;
+        string cookieName = OAuthStateBinder.CookieNameFor(state);
+        string nonce = browser.Cookie(cookieName)!;
         using HttpResponseMessage first = await OAuthFlow.ReturnFromLoginAsync(browser, state, "reuse-first");
         Assert.Equal("/", first.Headers.Location?.OriginalString);
 
-        browser.SetCookie(OAuthStateBinder.CookieName, nonce);
+        browser.SetCookie(cookieName, nonce);
         using HttpResponseMessage second = await OAuthFlow.ReturnFromLoginAsync(browser, state, "reuse-second");
 
         Assert.Equal(RefusedLocation, second.Headers.Location?.OriginalString);
