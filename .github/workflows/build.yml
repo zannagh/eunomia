@@ -79,6 +79,16 @@ jobs:
           path: 'java/**/build/reports/jacoco/**'
           if-no-files-found: warn
 
+      # Just the merged XML, kept briefly so coverage.yml can upload it for the merge commit instead of
+      # re-running the unit tests (see `save` below).
+      - name: Upload merged coverage XML
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-xml
+          path: java/build/reports/jacoco/aggregate/jacocoAggregate.xml
+          retention-days: 3
+          if-no-files-found: error
+
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7
         with:
@@ -103,3 +113,25 @@ jobs:
           name: eunomia-${{ needs.version.outputs.fullSemVer }}
           path: java/staging/*.jar
           if-no-files-found: warn
+
+  # Records that this exact tree passed Build & Test, so coverage.yml on push to main can skip the Java
+  # unit tests (verdict only: versions come from GitVersion prerelease counters, which almost never
+  # match after a merge, so build output is not reused and the publish workflows always build with
+  # their own version). `needs` lists every job that gates reuse.
+  save:
+    name: Save build verdict
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write  # delete what earlier runs of this PR saved
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Save verdict
+        uses: zannagh/versionizer/build-reuse/save@v3
+        with:
+          needs: ${{ toJSON(needs) }}
