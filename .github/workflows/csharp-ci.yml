@@ -133,7 +133,9 @@ jobs:
   # Records that this exact tree passed the tests, so the push to main can skip them.
   save:
     name: Save test verdict
-    if: github.event_name == 'pull_request'
+    # Explicit result check: test's own need (restore) is skipped on pull_request, and a plain
+    # condition would inherit that skip.
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.test.result == 'success' }}
     needs: test
     runs-on: ubuntu-latest
     permissions:
