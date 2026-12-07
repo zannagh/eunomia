@@ -46,7 +46,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      # A failing lookup must never skip the tests below: it only means no reuse.
       - id: restore
+        continue-on-error: true
         uses: zannagh/versionizer/build-reuse/restore@v3
         with:
           workflow: .github/workflows/csharp-ci.yml
