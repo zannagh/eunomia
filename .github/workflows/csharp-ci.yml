@@ -27,8 +27,38 @@ permissions:
   contents: read
 
 jobs:
+  # Push to main only: when the PR run of this workflow already tested this very tree, skip the tests
+  # and upload that run's coverage report for the merge commit. A miss falls back to running them.
+  restore:
+    name: Look up PR test run
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write        # delete the used marker
+      pull-requests: read   # check the PR's base branch
+    outputs:
+      reuse: ${{ steps.restore.outputs.tests-passed == 'true' && steps.restore.outputs.run-id != '' }}
+      run-id: ${{ steps.restore.outputs.run-id }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # A failing lookup must never skip the tests below: it only means no reuse.
+      - id: restore
+        continue-on-error: true
+        uses: zannagh/versionizer/build-reuse/restore@v3
+        with:
+          workflow: .github/workflows/csharp-ci.yml
+          name: csharp   # distinct from build.yml's marker for the same tree
+
   test:
     name: Test & Coverage
+    needs: restore
+    # restore is skipped on pull_request.
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ${{ (contains(fromJSON('["push","schedule","workflow_dispatch","merge_group"]'), github.event_name) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON(vars.RUNS_ON || '{}').test || 'ubuntu-latest' }}
     steps:
       - name: Checkout
@@ -42,7 +72,21 @@ jobs:
         with:
           global-json-file: csharp/global.json
 
+      - name: Download coverage report of the PR run
+        id: reused
+        if: needs.restore.outputs.reuse == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: csharp-coverage-report
+          # Matches the TestResults glob of the next steps.
+          path: csharp/TestResults/reused
+          run-id: ${{ needs.restore.outputs.run-id }}
+          github-token: ${{ github.token }}
+
+      # Skipped only when the report above was downloaded.
       - name: Test + coverage
+        if: needs.restore.outputs.reuse != 'true' || steps.reused.outcome != 'success'
         run: >
           dotnet test csharp/Eunomia.Server.slnx
           --collect:"XPlat Code Coverage"
@@ -59,6 +103,14 @@ jobs:
             echo "found=true" >> "$GITHUB_OUTPUT"
             echo "path=$FILE" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Keep coverage report for the merge commit
+        if: github.event_name == 'pull_request' && steps.report.outputs.found == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: csharp-coverage-report
+          path: ${{ steps.report.outputs.path }}
+          retention-days: 3
 
       - name: Coverage summary
         if: steps.report.outputs.found == 'true'
@@ -77,3 +129,26 @@ jobs:
           flags: csharp
           disable_search: true
           fail_ci_if_error: false
+
+  # Records that this exact tree passed the tests, so the push to main can skip them.
+  save:
+    name: Save test verdict
+    # Explicit result check: test's own need (restore) is skipped on pull_request, and a plain
+    # condition would inherit that skip.
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.test.result == 'success' }}
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write  # delete what earlier runs of this PR saved
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Save verdict
+        uses: zannagh/versionizer/build-reuse/save@v3
+        with:
+          name: csharp
+          needs: ${{ toJSON(needs) }}
