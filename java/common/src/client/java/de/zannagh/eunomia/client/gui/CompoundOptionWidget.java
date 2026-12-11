@@ -116,8 +116,8 @@ public class CompoundOptionWidget extends AbstractWidget {
     }
 
     @Override
-    // 26.4-snapshot.10: the extractor carries mouse + partialTick, so the signature lost them.
-    //? if >= 26.4-0.snapshot.10 {
+    // 26.4: the extractor carries mouse + partialTick, so the signature lost them.
+    //? if >= 26.4 {
     /*protected void extractWidgetRenderState(@NonNull GuiGraphicsExtractor guiGraphics) {
         updateLayout();
         primary.extractRenderState(guiGraphics);
@@ -133,7 +133,7 @@ public class CompoundOptionWidget extends AbstractWidget {
         }
     }
     *///?}
-    //? if >= 26.1-1.pre.1 && < 26.4-0.snapshot.10 {
+    //? if >= 26.1-1.pre.1 && < 26.4 {
     protected void extractWidgetRenderState(@NonNull GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
         updateLayout();
         primary.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);

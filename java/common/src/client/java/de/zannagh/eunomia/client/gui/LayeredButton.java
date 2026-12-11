@@ -32,9 +32,9 @@ public abstract class LayeredButton extends Button {
     @Nullable protected Identifier midLayerSprite(boolean enabled) { return null; }
 
     protected Identifier spriteBg() {
-        //? if >= 26.4-0.snapshot.10
+        //? if >= 26.4
         //boolean highlighted = this.isHovered() || this.isFocused();
-        //? if < 26.4-0.snapshot.10
+        //? if < 26.4
         boolean highlighted = this.isHoveredOrFocused();
         if (bgNormal != null && bgHighlighted != null) {
             return highlighted ? bgHighlighted : bgNormal;
@@ -91,8 +91,8 @@ public abstract class LayeredButton extends Button {
         return isEnabled;
     }
 
-    // 26.4-snapshot.10 dropped the per-call mouse/partialTick arguments: the extractor carries them.
-    //? if >= 26.4-0.snapshot.10 {
+    // 26.4 dropped the per-call mouse/partialTick arguments: the extractor carries them.
+    //? if >= 26.4 {
     /*@Override
     protected void extractContents(net.minecraft.client.gui.GuiGraphicsExtractor guiGraphics) {
         guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, spriteBg(), this.getX(), this.getY(), this.width, this.height);
@@ -103,7 +103,7 @@ public abstract class LayeredButton extends Button {
     }
     *///?}
 
-    //? if >= 26.1-1.pre.1 && < 26.4-0.snapshot.10 {
+    //? if >= 26.1-1.pre.1 && < 26.4 {
     @Override
     protected void extractContents(net.minecraft.client.gui.GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
         guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, spriteBg(), this.getX(), this.getY(), this.width, this.height);
