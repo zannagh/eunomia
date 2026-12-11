@@ -120,7 +120,7 @@ public class WidgetList extends ContainerObjectSelectionList<WidgetList.WidgetEn
             this.widget = widget;
         }
 
-        //? if >= 26.4-0.snapshot.10 {
+        //? if >= 26.4 {
         /*@Override
         public void extractContent(GuiGraphicsExtractor context, boolean hovered) {
             widget.setX(this.getContentX());
