@@ -198,6 +198,10 @@ fabricapi.semver = "0.169.3+26.4"
 "neoforge.version" = "26.3.0.1-beta"
 "neoforge.minecraft_version_range" = "[26.3]"
 
+["neoforge-26.4"]
+"neoforge.version" = "26.4.0.16-beta"
+"neoforge.minecraft_version_range" = "[26.4]"
+
 # ── Forge (classic / LexForge) ────────────────────────────────────────────────
 #
 # 1.20.1 ONLY. Forge 47.x is a 1.20.1-exclusive line - unlike the Fabric variant for the same MC
